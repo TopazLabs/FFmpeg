@@ -31,6 +31,14 @@ parameters:
     displayName: 'Build Note'
     type: string
     default: "."
+  - name: conan_user
+    displayName: 'Conan user (publishes topaz-ffmpeg/<version>@user/channel and skips tagging)'
+    type: string
+    default: ''
+  - name: conan_channel
+    displayName: 'Conan channel'
+    type: string
+    default: ''
   - name: azure_tags
     displayName: 'Additional Azure tags'
     type: object
@@ -54,6 +62,10 @@ variables:
       value: ''
   - name: BUILD_NOTE
     value: ${{ parameters.build_note }}
+  - name: CONAN_USER
+    value: ${{ parameters.conan_user }}
+  - name: CONAN_CHANNEL
+    value: ${{ parameters.conan_channel }}
 
 resources:
   repositories:
@@ -111,7 +123,7 @@ stages:
       steps:
         - template: macos.yml
 
-- ${{ if eq(parameters.publish, true) }}:
+- ${{ if and(eq(parameters.publish, true), eq(parameters.conan_user, '')) }}:
   - stage: Tag
     condition: succeeded('Build')
     jobs:

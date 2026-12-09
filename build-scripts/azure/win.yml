@@ -40,7 +40,7 @@ steps:
         cp build-scripts/deploy_conanfile.py "$(Build.SourcesDirectory)/topaz-conan-dev/prebuilt/topaz-ffmpeg/$(VERSION)/conanfile.py"
         cp -Rp "output-conan"/* "$(Build.SourcesDirectory)/topaz-conan-dev/prebuilt/topaz-ffmpeg/$(VERSION)/windows_x86_64_2022/build_type=Release/"
         cd "$(Build.SourcesDirectory)/topaz-conan-dev"
-        ./run_publish_prebuilt.sh --package-name topaz-ffmpeg --package-version "$(VERSION)" -r topaz-conan
+        ./run_publish_prebuilt.sh --package-name topaz-ffmpeg --package-version "$(VERSION)" -r topaz-conan -u "$(CONAN_USER)" -c "$(CONAN_CHANNEL)"
       fi
     displayName: Publish to conan
 
@@ -58,7 +58,7 @@ steps:
       cp ./win/profile_win2022 ./profile_win2022
 
       python dependency_viewer.py -os=WIN -ar=$arch -v="$(VERSION)" -bn="$BUILD_NOTE" -a="$(Build.RequestedFor)" -cf="deploy_conanfile.py" -sc="C09QW35D2DR"
-    condition: and(succeeded(), ne(variables['PUBLISH'], ''))
+    condition: and(succeeded(), ne(variables['PUBLISH'], ''), eq(variables['CONAN_USER'], ''))
     displayName: Slack Dependency Manager
     continueOnError: true 
     env:
