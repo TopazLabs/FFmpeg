@@ -1,4 +1,9 @@
 parameters:
+ - name: arch
+   displayName: build arch
+   type: string
+   default: AMD64
+
  - name: code_sign
    displayName: sign Windows binaries
    type: boolean
