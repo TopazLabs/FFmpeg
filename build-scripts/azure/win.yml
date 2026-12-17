@@ -1,3 +1,9 @@
+parameters:
+ - name: code_sign
+   displayName: sign Windows binaries
+   type: boolean
+   default: false
+
 steps:
   - checkout: self
   - checkout: topaz-conan-dev
@@ -8,6 +14,9 @@ steps:
     parameters:
       OS: 'win'
       SHOULD_RESTORE_CONAN_CACHE: true
+
+  - ${{ if eq(parameters.code_sign, true) }}:
+    - template: digicert_setup.yml
 
   - bash: |
       cd "$(Build.SourcesDirectory)/FFmpeg"
@@ -43,6 +52,24 @@ steps:
         ./run_publish_prebuilt.sh --package-name topaz-ffmpeg --package-version "$(VERSION)" -r topaz-conan
       fi
     displayName: Publish to conan
+    ${{ if eq(parameters.code_sign, true) }}:
+      env:
+        TOPAZ_CODE_SIGN: "true"
+        KEYPAIR_ALIAS: $(DIGICERT_KEYPAIR_ALIAS)
+        KEYCERT: $(Agent.TempDirectory)\KeyCert.pem
+        SM_HOST: $(DIGICERT_HOST)
+        SM_API_KEY: $(DIGICERT_API_KEY)
+        SM_CLIENT_CERT_PASSWORD: $(DIGICERT_CLIENT_CERT_PASSWORD)
+        SM_CLIENT_CERT_FILE: $(SM_CLIENT_CERT_FILE.secureFilePath)
+        SM_TLS_SKIP_VERIFY: false
+
+  # The hook signs and verifies inside `conan export-pkg`, so a signing failure
+  # stops the publish before upload. This re-checks the package that was published.
+  - ${{ if eq(parameters.code_sign, true) }}:
+    - script: python scripts/verify_signed.py "$(VERSION)"
+      workingDirectory: $(Build.SourcesDirectory)/FFmpeg/build-scripts/azure
+      displayName: Verify topaz-ffmpeg is signed
+      condition: and(succeeded(), ne(variables['PUBLISH'], ''), ne(variables['Build.Reason'], 'PullRequest'))
 
   - bash: |
       cp "$(Build.SourcesDirectory)/pipeline-helper/dependency-manager/dependency_viewer.py" "$(Build.SourcesDirectory)/FFmpeg/build-scripts"
@@ -65,3 +92,9 @@ steps:
       ARCH: ${{ parameters.arch }}
       DEPENDENCY_MANAGER_SLACK_WEBHOOK: $(DEPENDENCY_MANAGER_SLACK_WEBHOOK)
       BUILD_TYPE: ""
+
+  - ${{ if eq(parameters.code_sign, true) }}:
+    - bash: |
+        rm -f "$(Agent.TempDirectory)/KeyCert.pem" || true
+      displayName: Cleanup signing certificate
+      condition: always()

@@ -1,0 +1,52 @@
+# DigiCert KeyLocker. The signing cert is downloaded once per job; the Conan
+# hook signs the package's .dll/.exe files inside post_package (during the
+# prebuilt `conan export-pkg`), before Conan hashes the package revision.
+# Same setup as aiengine (deploy/azure/setup/digicert_setup.yml).
+# Requires, in the FFmpeg project:
+#   variable group "Secrets": DIGICERT_HOST, DIGICERT_API_KEY,
+#     DIGICERT_CLIENT_CERT_PASSWORD, DIGICERT_KEYPAIR_ALIAS
+#   secure file: digicert_client_cert.p12
+steps:
+  - script: |
+      if not exist "$(Agent.BuildDirectory)\keylocker" mkdir "$(Agent.BuildDirectory)\keylocker"
+      curl -fL -o "$(Agent.BuildDirectory)\keylocker\Keylockertools-windows-x64.msi" https://topazlabs.s3.us-east-1.amazonaws.com/Keylockertools-windows-x64.msi
+    displayName: Download DigiCert KeyLocker
+
+  - powershell: |
+      Start-Process Keylockertools-windows-x64.msi -ArgumentList "/qn" -Wait
+      Write-Host "##vso[task.prependpath]C:\Program Files\DigiCert\DigiCert Keylocker Tools"
+    displayName: Install DigiCert KeyLocker
+    workingDirectory: $(Agent.BuildDirectory)\keylocker
+
+  # PATH changes only apply to later steps, so check smctl separately.
+  - script: smctl --version
+    displayName: Check KeyLocker tools
+
+  - task: DownloadSecureFile@1
+    name: SM_CLIENT_CERT_FILE
+    inputs:
+      secureFile: digicert_client_cert.p12
+    displayName: Fetch DigiCert client auth cert
+
+  - task: CmdLine@2
+    displayName: Download DigiCert signing certificate
+    inputs:
+      script: |
+        smctl certificate download --keypair-alias=%KEYPAIR_ALIAS% --name=KeyCert.pem --out=$(Agent.TempDirectory)
+        if errorlevel 1 exit /b 1
+        if not exist "$(Agent.TempDirectory)\KeyCert.pem" exit /b 1
+    env:
+      SM_HOST: $(DIGICERT_HOST)
+      SM_API_KEY: $(DIGICERT_API_KEY)
+      SM_CLIENT_CERT_PASSWORD: $(DIGICERT_CLIENT_CERT_PASSWORD)
+      SM_CLIENT_CERT_FILE: $(SM_CLIENT_CERT_FILE.secureFilePath)
+      SM_TLS_SKIP_VERIFY: false
+      KEYPAIR_ALIAS: $(DIGICERT_KEYPAIR_ALIAS)
+
+  - bash: |
+      set -euo pipefail
+      hook_dir="$CONAN_HOME/extensions/hooks"
+      mkdir -p "$hook_dir"
+      cp "$(Build.SourcesDirectory)/FFmpeg/build-scripts/azure/hooks/hook_sign_windows.py" "$hook_dir/hook_sign_windows.py"
+      echo "Installed $hook_dir/hook_sign_windows.py"
+    displayName: Install Windows code-signing Conan hook
