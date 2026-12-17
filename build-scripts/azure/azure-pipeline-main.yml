@@ -23,6 +23,10 @@ parameters:
     displayName: 'MacOS'
     type: boolean
     default: true
+  - name: code_sign
+    displayName: 'Sign Windows binaries (DigiCert, only applies when PUBLISH)'
+    type: boolean
+    default: true
   - name: nv_codec_headers
     displayName: 'NV CODEC HEADERS version(tag)'
     type: string
@@ -86,6 +90,8 @@ stages:
         name: 'WinARM'
       steps:
         - template: win.yml
+          parameters:
+            code_sign: ${{ and(parameters.code_sign, parameters.publish) }}
 
   - ${{ if eq(parameters.linux, true) }}:
     - job: Ubuntu22_04
